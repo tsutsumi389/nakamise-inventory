@@ -37,7 +37,8 @@ type Line struct {
 	ShopID   string
 	SKUID    string
 	Quantity int64
-	Released bool
+	Released bool // 在庫に戻した
+	Shipped  bool // 発送した
 }
 
 // Reservation は、1つの注文のための引当。
@@ -127,6 +128,10 @@ func (r *Reservation) release(shopID string, end Status) []Line {
 		if l.Released {
 			continue
 		}
+		if l.Shipped {
+			remaining = true
+			continue
+		}
 		if shopID != "" && l.ShopID != shopID {
 			remaining = true
 			continue
@@ -138,4 +143,17 @@ func (r *Reservation) release(shopID string, end Status) []Line {
 		r.Status = end
 	}
 	return released
+}
+
+// Ship は、その店舗の明細を発送したことにし、在庫から減らすべき明細を返す。
+// 発送済みか戻し済みの明細は返さないので、何度呼んでもよい。
+func (r *Reservation) Ship(shopID string) []Line {
+	var shipped []Line
+	for i := range r.Lines {
+		if l := &r.Lines[i]; l.ShopID == shopID && !l.Released && !l.Shipped {
+			l.Shipped = true
+			shipped = append(shipped, *l)
+		}
+	}
+	return shipped
 }

@@ -27,6 +27,8 @@ const (
 	Reserved MovementKind = "reserved"
 	Released MovementKind = "released"
 	Expired  MovementKind = "expired"
+	Shipped  MovementKind = "shipped"
+	Returned MovementKind = "returned"
 )
 
 // Movement は在庫の1回の動き。
@@ -36,7 +38,7 @@ type Movement struct {
 	Kind          MovementKind
 	OnHandDelta   int64
 	ReservedDelta int64
-	Reference     string // 引当では注文のID
+	Reference     string // 引当、発送、返品では注文のID
 	Note          string
 	Key           string // 入荷と棚卸の二重登録を防ぐ鍵
 	OccurredAt    time.Time
@@ -95,6 +97,22 @@ func (s *Stock) Release(n int64, kind MovementKind) (Movement, error) {
 		return Movement{}, errors.New("戻す数が、引き当てた数を超えています")
 	}
 	return s.move(kind, 0, -n), nil
+}
+
+// Ship は、確保した分を倉庫から出す。販売できる数は変わらない。
+func (s *Stock) Ship(n int64) (Movement, error) {
+	if n < 1 || n > s.Reserved {
+		return Movement{}, errors.New("発送する数が、引き当てた数を超えています")
+	}
+	return s.move(Shipped, -n, -n), nil
+}
+
+// Return は、返品された商品を販売できる在庫に戻す。
+func (s *Stock) Return(n int64) (Movement, error) {
+	if n < 1 || n > maxQuantity {
+		return Movement{}, ErrInvalidQuantity
+	}
+	return s.move(Returned, n, 0), nil
 }
 
 func (s *Stock) move(kind MovementKind, onHand, reserved int64) Movement {

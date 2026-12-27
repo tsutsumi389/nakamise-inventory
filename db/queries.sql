@@ -55,4 +55,4 @@ SELECT * FROM reservation_lines WHERE reservation_id = $1 ORDER BY sku_id;
 UPDATE reservations SET status = $2, updated_at = now() WHERE id = $1;
 
 -- name: SaveReservationLine :exec
-UPDATE reservation_lines SET released = $3 WHERE reservation_id = $1 AND sku_id = $2;
+UPDATE reservation_lines SET released = $3, shipped = $4 WHERE reservation_id = $1 AND sku_id = $2;

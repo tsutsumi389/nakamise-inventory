@@ -8,9 +8,11 @@
 - 売り越しは、業務ルールとDBの制約の両方で防ぎます。
 - SKUは catalog の `ProductChanged` を受けて在庫0で作ります。
 - 店舗別注文が取り消されると、order の `SellerOrderCanceled` を受けて、その店舗の引当を戻します。
-- 販売できる数が変わると `StockChanged` を出します。
+- 発送すると、fulfillment の `ShipmentShipped` を受けて、引き当てた分を実際の数から減らします。
+- 返品は、fulfillment の `ReturnInspected` を受けて、もう一度販売できる数だけを在庫に戻します。
+- 在庫が動くと `StockChanged` を出します。
 
-倉庫は1店舗に1つとして扱います。出荷で在庫を減らす処理は、fulfillment を作るときに加えます。
+倉庫は1店舗に1つとして扱います。
 
 ## 開発
 

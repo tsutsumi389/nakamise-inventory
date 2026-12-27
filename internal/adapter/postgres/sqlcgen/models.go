@@ -26,6 +26,7 @@ type ReservationLine struct {
 	ShopID        string
 	Quantity      int64
 	Released      bool
+	Shipped       bool
 }
 
 type Stock struct {

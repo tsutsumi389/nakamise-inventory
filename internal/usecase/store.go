@@ -40,6 +40,14 @@ type Tx interface {
 
 // putBack は、戻した明細の分だけ在庫を戻して保存する。
 func putBack(ctx context.Context, tx Tx, r *domain.Reservation, lines []domain.Line, kind domain.MovementKind) error {
+	if err := moveAll(ctx, tx, lines, r.OrderID, func(s *domain.Stock, n int64) (domain.Movement, error) { return s.Release(n, kind) }); err != nil {
+		return err
+	}
+	return tx.SaveReservation(ctx, r)
+}
+
+// moveAll は、明細の在庫をまとめて占有し、1つずつ動かして保存する。
+func moveAll(ctx context.Context, tx Tx, lines []domain.Line, orderID string, move func(*domain.Stock, int64) (domain.Movement, error)) error {
 	ids := make([]string, len(lines))
 	for i, l := range lines {
 		ids[i] = l.SKUID
@@ -53,14 +61,14 @@ func putBack(ctx context.Context, tx Tx, r *domain.Reservation, lines []domain.L
 		if !ok {
 			return domain.ErrStockNotFound
 		}
-		m, err := s.Release(l.Quantity, kind)
+		m, err := move(s, l.Quantity)
 		if err != nil {
 			return err
 		}
-		m.Reference = r.OrderID
+		m.Reference = orderID
 		if err := tx.SaveStock(ctx, s, m); err != nil {
 			return err
 		}
 	}
-	return tx.SaveReservation(ctx, r)
+	return nil
 }

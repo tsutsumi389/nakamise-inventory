@@ -216,6 +216,8 @@ var movementKinds = map[domain.MovementKind]inventoryv1.MovementKind{
 	domain.Reserved: inventoryv1.MovementKind_MOVEMENT_KIND_RESERVED,
 	domain.Released: inventoryv1.MovementKind_MOVEMENT_KIND_RELEASED,
 	domain.Expired:  inventoryv1.MovementKind_MOVEMENT_KIND_EXPIRED,
+	domain.Shipped:  inventoryv1.MovementKind_MOVEMENT_KIND_SHIPPED,
+	domain.Returned: inventoryv1.MovementKind_MOVEMENT_KIND_RETURNED,
 }
 
 var statuses = map[domain.Status]inventoryv1.ReservationStatus{
@@ -235,7 +237,7 @@ func toStock(s *domain.Stock) *inventoryv1.Stock {
 func toReservation(r *domain.Reservation) *inventoryv1.StockReservation {
 	res := &inventoryv1.StockReservation{Id: r.ID, OrderId: r.OrderID, Status: statuses[r.Status], ExpiresAt: timestamppb.New(r.ExpiresAt)}
 	for _, l := range r.Lines {
-		res.Lines = append(res.Lines, &inventoryv1.ReservationLine{ShopId: l.ShopID, SkuId: l.SKUID, Quantity: l.Quantity, Released: l.Released})
+		res.Lines = append(res.Lines, &inventoryv1.ReservationLine{ShopId: l.ShopID, SkuId: l.SKUID, Quantity: l.Quantity, Released: l.Released, Shipped: l.Shipped})
 	}
 	return res
 }

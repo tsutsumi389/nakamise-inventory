@@ -219,7 +219,7 @@ func (q *Queries) ListMovements(ctx context.Context, arg ListMovementsParams) ([
 }
 
 const listReservationLines = `-- name: ListReservationLines :many
-SELECT reservation_id, sku_id, shop_id, quantity, released FROM reservation_lines WHERE reservation_id = $1 ORDER BY sku_id
+SELECT reservation_id, sku_id, shop_id, quantity, released, shipped FROM reservation_lines WHERE reservation_id = $1 ORDER BY sku_id
 `
 
 func (q *Queries) ListReservationLines(ctx context.Context, reservationID string) ([]ReservationLine, error) {
@@ -237,6 +237,7 @@ func (q *Queries) ListReservationLines(ctx context.Context, reservationID string
 			&i.ShopID,
 			&i.Quantity,
 			&i.Released,
+			&i.Shipped,
 		); err != nil {
 			return nil, err
 		}
@@ -375,17 +376,23 @@ func (q *Queries) SaveReservation(ctx context.Context, arg SaveReservationParams
 }
 
 const saveReservationLine = `-- name: SaveReservationLine :exec
-UPDATE reservation_lines SET released = $3 WHERE reservation_id = $1 AND sku_id = $2
+UPDATE reservation_lines SET released = $3, shipped = $4 WHERE reservation_id = $1 AND sku_id = $2
 `
 
 type SaveReservationLineParams struct {
 	ReservationID string
 	SkuID         string
 	Released      bool
+	Shipped       bool
 }
 
 func (q *Queries) SaveReservationLine(ctx context.Context, arg SaveReservationLineParams) error {
-	_, err := q.db.Exec(ctx, saveReservationLine, arg.ReservationID, arg.SkuID, arg.Released)
+	_, err := q.db.Exec(ctx, saveReservationLine,
+		arg.ReservationID,
+		arg.SkuID,
+		arg.Released,
+		arg.Shipped,
+	)
 	return err
 }
 

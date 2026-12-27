@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 	catalogv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/catalog/v1"
+	fulfillmentv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/fulfillment/v1"
 	inventoryv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/inventory/v1"
 	"github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/inventory/v1/inventoryv1connect"
 	orderv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/order/v1"
@@ -20,6 +21,7 @@ import (
 	"github.com/tsutsumi389/nakamise-service-kit/event"
 	"github.com/tsutsumi389/nakamise-service-kit/postgres"
 	"github.com/tsutsumi389/nakamise-service-kit/testkit"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/tsutsumi389/nakamise-inventory/db"
 )
@@ -313,4 +315,49 @@ func TestCanceledSellerOrderReturnsStock(t *testing.T) {
 	if got := e.available(y); got != 3 {
 		t.Fatalf("他の店舗の引当が変わりました: %d", got)
 	}
+}
+
+// 発送した店舗の分だけが在庫から減り、返品では販売できる数だけが戻る。同じ発送の知らせが2回来ても1回だけ減らす。
+func TestShipAndReturn(t *testing.T) {
+	e := start(t)
+	ctx, x, y := t.Context(), e.sku("a", 5), e.sku("b", 5)
+	r, err := e.reserve("r", line("a", x, 2), line("b", y, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.GetReservation().GetId()
+	if _, err := e.order().ConfirmReservation(ctx, connect.NewRequest(&inventoryv1.ConfirmReservationRequest{ReservationId: id})); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(m proto.Message) {
+		if err := postgres.InTx(ctx, e.app.DB, func(tx pgx.Tx) error {
+			return event.NewOutbox("fulfillment").Add(ctx, tx, "a", time.Now(), m)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(what, sku string, onHand, reserved int) {
+		t.Helper()
+		if h, r := e.count(`SELECT on_hand FROM stocks WHERE sku_id = '`+sku+`'`), e.count(`SELECT reserved FROM stocks WHERE sku_id = '`+sku+`'`); h != onHand || r != reserved {
+			t.Fatalf("%s: 実際の数 %d、引当 %d", what, h, r)
+		}
+	}
+	for range 2 {
+		publish(&fulfillmentv1.ShipmentShipped{ReservationId: id})
+	}
+	testkit.Eventually(t, "発送の処理", func() bool { return e.count(`SELECT count(*) FROM kit.inbox`) == 4 }) // 商品2件と発送2件
+	want("発送した店舗", x, 3, 0)
+	want("ほかの店舗", y, 5, 2)
+
+	// すべてを戻そうとしても、発送した分は戻らない。
+	if _, err := e.order().ReleaseReservation(ctx, connect.NewRequest(&inventoryv1.ReleaseReservationRequest{ReservationId: id})); err != nil {
+		t.Fatal(err)
+	}
+	want("発送した店舗", x, 3, 0)
+	want("ほかの店舗", y, 5, 0)
+
+	publish(&fulfillmentv1.ReturnInspected{OrderId: "o", Lines: []*fulfillmentv1.InspectedLine{{SkuId: x, AcceptedQuantity: 2, RestockQuantity: 1}, {SkuId: y, AcceptedQuantity: 1}}})
+	testkit.Eventually(t, "返品の処理", func() bool { return e.count(`SELECT count(*) FROM kit.inbox`) == 5 })
+	want("返品", x, 4, 0)
+	want("販売できない返品", y, 5, 0)
 }

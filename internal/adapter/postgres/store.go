@@ -181,7 +181,7 @@ func (t *txStore) SaveReservation(ctx context.Context, r *domain.Reservation) er
 		return err
 	}
 	for _, l := range r.Lines {
-		if err := t.q.SaveReservationLine(ctx, sqlcgen.SaveReservationLineParams{ReservationID: r.ID, SkuID: l.SKUID, Released: l.Released}); err != nil {
+		if err := t.q.SaveReservationLine(ctx, sqlcgen.SaveReservationLineParams{ReservationID: r.ID, SkuID: l.SKUID, Released: l.Released, Shipped: l.Shipped}); err != nil {
 			return err
 		}
 	}
@@ -195,7 +195,7 @@ func (t *txStore) withLines(ctx context.Context, r sqlcgen.Reservation) (*domain
 	}
 	res := &domain.Reservation{ID: r.ID, OrderID: r.OrderID, Key: r.IdempotencyKey, Status: domain.Status(r.Status), ExpiresAt: r.ExpiresAt}
 	for _, l := range lines {
-		res.Lines = append(res.Lines, domain.Line{ShopID: l.ShopID, SKUID: l.SkuID, Quantity: l.Quantity, Released: l.Released})
+		res.Lines = append(res.Lines, domain.Line{ShopID: l.ShopID, SKUID: l.SkuID, Quantity: l.Quantity, Released: l.Released, Shipped: l.Shipped})
 	}
 	return res, nil
 }

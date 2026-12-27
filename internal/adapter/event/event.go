@@ -1,20 +1,24 @@
-// Package event は、catalog のイベントを受けて、在庫を持つSKUを用意する。
+// Package event は、catalog と order のイベントを受けて、在庫を持つSKUの用意と、引当の戻しをする。
 package event
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	catalogv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/catalog/v1"
+	orderv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/order/v1"
 	"github.com/tsutsumi389/nakamise-service-kit/event"
 
+	"github.com/tsutsumi389/nakamise-inventory/internal/adapter/postgres"
 	"github.com/tsutsumi389/nakamise-inventory/internal/adapter/postgres/sqlcgen"
+	"github.com/tsutsumi389/nakamise-inventory/internal/usecase"
 )
 
-// Subscribe は、商品の変更を受ける処理を登録する。
+// Subscribe は、商品の変更と注文の取消を受ける処理を登録する。
 // 新しいSKUは在庫0で作る。販売を終えたSKUも、在庫の記録は残す。
-func Subscribe(s *event.Subscriber) {
+func Subscribe(s *event.Subscriber, store *postgres.Store) {
 	event.On(s, func(ctx context.Context, tx pgx.Tx, m event.Meta, e *catalogv1.ProductChanged) error {
 		q := sqlcgen.New(tx)
 		for _, k := range e.GetSkus() {
@@ -26,5 +30,12 @@ func Subscribe(s *event.Subscriber) {
 			}
 		}
 		return nil
+	})
+	event.On(s, func(ctx context.Context, tx pgx.Tx, m event.Meta, e *orderv1.SellerOrderCanceled) error {
+		if m.ShopID == "" { // 空のまま渡すと、他の店舗の引当まで戻してしまう
+			return errors.New("取消のイベントに店舗がありません")
+		}
+		_, err := usecase.ReleaseInTx(ctx, store.WithTx(tx), e.GetReservationId(), m.ShopID)
+		return err
 	})
 }

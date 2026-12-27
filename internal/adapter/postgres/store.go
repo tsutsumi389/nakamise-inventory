@@ -31,8 +31,13 @@ func NewStore(pool *pgxpool.Pool, outbox *event.Outbox) *Store {
 
 func (s *Store) InTx(ctx context.Context, fn func(usecase.Tx) error) error {
 	return kitpg.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return fn(&txStore{tx: tx, q: sqlcgen.New(tx), outbox: s.outbox})
+		return fn(s.WithTx(tx))
 	})
+}
+
+// WithTx は、すでに始まっているトランザクションの中で使う usecase.Tx を返す。
+func (s *Store) WithTx(tx pgx.Tx) usecase.Tx {
+	return &txStore{tx: tx, q: sqlcgen.New(tx), outbox: s.outbox}
 }
 
 func (s *Store) ListStocks(ctx context.Context, shopID, after string, limit int32) ([]domain.Stock, error) {

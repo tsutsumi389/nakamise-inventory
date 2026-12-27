@@ -16,14 +16,21 @@ func (u Release) Do(ctx context.Context, id, shopID string) (r *domain.Reservati
 		return nil, err
 	}
 	err = u.Store.InTx(ctx, func(tx Tx) error {
-		if r, err = tx.LockReservation(ctx, id); err != nil {
-			return err
-		}
-		lines := r.Release(shopID)
-		if len(lines) == 0 {
-			return nil
-		}
-		return putBack(ctx, tx, r, lines, domain.Released)
+		r, err = ReleaseInTx(ctx, tx, id, shopID)
+		return err
 	})
 	return r, err
+}
+
+// ReleaseInTx は、受け取ったイベントの処理のように、すでにあるトランザクションの中で戻す。
+func ReleaseInTx(ctx context.Context, tx Tx, id, shopID string) (*domain.Reservation, error) {
+	r, err := tx.LockReservation(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	lines := r.Release(shopID)
+	if len(lines) == 0 {
+		return r, nil
+	}
+	return r, putBack(ctx, tx, r, lines, domain.Released)
 }

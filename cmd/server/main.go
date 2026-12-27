@@ -34,7 +34,7 @@ func setup(a *app.App) error {
 		return inventoryv1connect.NewInventoryServiceHandler(h, opts...)
 	})
 	sub := kitevent.NewSubscriber(a.Name, a.DB, a.JS, a.Log)
-	event.Subscribe(sub)
+	event.Subscribe(sub, store)
 	a.Go(sub.Run)
 	a.Go(usecase.Expire{Store: store, Log: a.Log}.Run)
 	return nil

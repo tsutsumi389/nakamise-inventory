@@ -14,6 +14,7 @@ import (
 	catalogv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/catalog/v1"
 	inventoryv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/inventory/v1"
 	"github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/inventory/v1/inventoryv1connect"
+	orderv1 "github.com/tsutsumi389/nakamise-contracts/gen/go/nakamise/order/v1"
 	"github.com/tsutsumi389/nakamise-service-kit/app"
 	"github.com/tsutsumi389/nakamise-service-kit/authn"
 	"github.com/tsutsumi389/nakamise-service-kit/event"
@@ -283,5 +284,33 @@ func TestProductChangesKeepStock(t *testing.T) {
 	testkit.Eventually(t, "古いイベントの処理", func() bool { return e.count(`SELECT count(*) FROM kit.inbox`) == 3 })
 	if name() != "新しい名前 白" {
 		t.Fatal("古いイベントで名前が戻りました")
+	}
+}
+
+// 店舗別注文の取消では、その店舗の分だけが戻る。同じ知らせが2回来ても1回だけ戻す。
+func TestCanceledSellerOrderReturnsStock(t *testing.T) {
+	e := start(t)
+	ctx, x, y := t.Context(), e.sku("a", 5), e.sku("b", 5)
+	r, err := e.reserve("r", line("a", x, 2), line("b", y, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.GetReservation().GetId()
+	if _, err := e.order().ConfirmReservation(ctx, connect.NewRequest(&inventoryv1.ConfirmReservationRequest{ReservationId: id})); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := postgres.InTx(ctx, e.app.DB, func(tx pgx.Tx) error {
+			return event.NewOutbox("order").Add(ctx, tx, "a", time.Now(), &orderv1.SellerOrderCanceled{ReservationId: id})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testkit.Eventually(t, "取消の処理", func() bool { return e.count(`SELECT count(*) FROM kit.inbox`) == 4 }) // 商品2件と取消2件
+	if got := e.available(x); got != 5 {
+		t.Fatalf("戻しすぎです: %d", got)
+	}
+	if got := e.available(y); got != 3 {
+		t.Fatalf("他の店舗の引当が変わりました: %d", got)
 	}
 }

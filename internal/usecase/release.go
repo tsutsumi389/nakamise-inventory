@@ -12,7 +12,7 @@ import (
 type Release struct{ Store Store }
 
 func (u Release) Do(ctx context.Context, id, shopID string) (r *domain.Reservation, err error) {
-	if err := authn.RequireKind(ctx, authn.KindService); err != nil {
+	if err := authn.RequireService(ctx, "order"); err != nil {
 		return nil, err
 	}
 	err = u.Store.InTx(ctx, func(tx Tx) error {

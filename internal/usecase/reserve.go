@@ -31,7 +31,7 @@ type Shortage struct {
 
 // Do は、1つでも足りなければ何も引き当てず、足りないSKUを返す。
 func (u Reserve) Do(ctx context.Context, in ReserveInput) (*domain.Reservation, []Shortage, error) {
-	if err := authn.RequireKind(ctx, authn.KindService); err != nil {
+	if err := authn.RequireService(ctx, "order"); err != nil {
 		return nil, nil, err
 	}
 	if n := utf8.RuneCountInString(in.Key); n < 1 || n > 100 {

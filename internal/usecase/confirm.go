@@ -13,7 +13,7 @@ import (
 type Confirm struct{ Store Store }
 
 func (u Confirm) Do(ctx context.Context, id string) (r *domain.Reservation, err error) {
-	if err := authn.RequireKind(ctx, authn.KindService); err != nil {
+	if err := authn.RequireService(ctx, "order"); err != nil {
 		return nil, err
 	}
 	err = u.Store.InTx(ctx, func(tx Tx) error {
